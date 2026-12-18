@@ -1,0 +1,17 @@
+# Entornos y cachés de Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Registros y archivos que generan los scripts al ejecutarse en la raíz
+# (la barra inicial limita la regla a la raíz; los specs_*.txt de results/ sí se suben)
+/corrida_*.txt
+/specs_*.txt
+/resultados_P2.zip
+results/queue_done.txt
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini

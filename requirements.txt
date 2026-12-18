@@ -1,0 +1,3 @@
+# Agentes y banco de pruebas (Linux y contenedores)
+paho-mqtt==2.1.0
+psycopg[binary]

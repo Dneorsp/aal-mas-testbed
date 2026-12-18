@@ -1,0 +1,26 @@
+# P2 phase B - EDGE machine, core on the remote server reached through a Cloudflare TCP tunnel.
+# Before: on this machine run (and leave open)
+#   cloudflared access tcp --hostname mqtt-tesis.YOURDOMAIN --url 0.0.0.0:11883
+# Then:
+#   docker compose -f deploy/p2/compose-edge-cloudflare.yml up -d --build
+# The bridge goes edge-broker -> core-link (cut switch, port 7000) -> host:11883 -> Cloudflare -> server:1883
+x-agent: &agent
+  build: { context: ../.., dockerfile: deploy/Dockerfile }
+  restart: unless-stopped
+  extra_hosts: ["host.docker.internal:host-gateway"]
+services:
+  core-link:
+    <<: *agent
+    command: python -m tb.netlink --bind 0.0.0.0 --listen 2883 --target-host host.docker.internal --target ${CORE_MQTT_PORT:-11883} --ctl-port 7000
+    ports: ["7000:7000"]
+  edge-broker:
+    image: docker.io/library/eclipse-mosquitto:2.0.18
+    volumes: ["./edge-mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+    depends_on: [core-link]
+    ports: ["1883:1883"]
+  edge-supervisor:
+    <<: *agent
+    command: >
+      sh -c 'echo "[{\"agent\":\"reactive\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"reactive\",\"--host\",\"edge-broker\",\"--port\",\"1883\"]}]" > /tmp/spec.json &&
+             python -m tb.supervisor --spec /tmp/spec.json --host edge-broker --port 1883 --policy rules --log /tmp/sup.csv --pids /tmp/pids.json'
+    depends_on: [edge-broker]

@@ -1,0 +1,11 @@
+# P2 - Machine 3 (simulated HOME: sensors and latency probe). Set both IPs and run on the third machine:
+#   EDGE_IP=192.168.1.11 CORE_IP=192.168.1.10 docker compose -f deploy/p2/compose-load.yml run --rm loadgen
+# (PowerShell: $env:EDGE_IP="..."; $env:CORE_IP="..."; docker compose -f deploy/p2/compose-load.yml run --rm loadgen)
+# Results are written to ./results/P2 (runs.jsonl and one events file per run).
+services:
+  loadgen:
+    build: { context: ../.., dockerfile: deploy/Dockerfile }
+    environment:
+      TB_PG_DSN: "host=${CORE_IP:?set CORE_IP} dbname=tb user=tb password=tb"
+    command: python -m tb.p2 --phase A --edge ${EDGE_IP:?set EDGE_IP} --core ${CORE_IP:?set CORE_IP} --reps 10 --wan-port ${WAN_PORT:-1885} --out results/P2A
+    volumes: ["../../results:/app/results"]

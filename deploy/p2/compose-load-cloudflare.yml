@@ -1,0 +1,15 @@
+# P2 phase B - HOME machine (sensors and probe), core on the remote server through Cloudflare.
+# Before: on this machine run (and leave open, each in its own window)
+#   cloudflared access tcp --hostname mqtt-tesis.YOURDOMAIN --url 0.0.0.0:11883
+#   cloudflared access tcp --hostname db-tesis.YOURDOMAIN   --url 0.0.0.0:15432
+# Then (PowerShell):  $env:EDGE_IP="192.168.1.11"
+#   docker compose -f deploy/p2/compose-load-cloudflare.yml run --rm loadgen
+# The "cloud" condition sends the sensors straight to the server broker over the real internet.
+services:
+  loadgen:
+    build: { context: ../.., dockerfile: deploy/Dockerfile }
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      TB_PG_DSN: "host=host.docker.internal port=${CORE_DB_PORT:-15432} dbname=tb user=tb password=tb"
+    command: python -m tb.p2 --phase B --edge ${EDGE_IP:?set EDGE_IP} --core host.docker.internal --wan-port ${CORE_MQTT_PORT:-11883} --reps 10 --out results/P2B
+    volumes: ["../../results:/app/results"]

@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "Si usas este código o estos datos, cita la tesis."
+title: "aal-mas-testbed: banco de pruebas de una arquitectura por capas para sistemas multiagente en espacios inteligentes"
+authors:
+  - family-names: "Santos Pérez"
+    given-names: "Rafael"
+license: "PolyForm-Noncommercial-1.0.0"
+repository-code: "https://github.com/Dneorsp/aal-mas-testbed"
+date-released: "2026-11-27"
+preferred-citation:
+  type: thesis
+  thesis-type: "Tesis doctoral"
+  title: "Diseño de una arquitectura open source para despliegue de sistemas multiagente de bajo costo enfocados al monitoreo y control de un espacio inteligente para el confort en adultos mayores"
+  authors:
+    - family-names: "Santos Pérez"
+      given-names: "Rafael"
+  institution:
+    name: "Universidad Cristóbal Colón"
+  year: 2026

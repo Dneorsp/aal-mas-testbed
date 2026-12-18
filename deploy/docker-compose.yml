@@ -1,0 +1,50 @@
+# Layered architecture (edge + core) and portability check P1.
+# Usage (from the repository root):
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml run --build --rm loadgen      # P1: 10 runs, results in ./results/P1
+#   docker compose -f deploy/docker-compose.yml down
+x-agent: &agent
+  build: { context: .., dockerfile: deploy/Dockerfile }
+  restart: unless-stopped            # third supervision level (Docker restart policy)
+  environment:
+    TB_PG_DSN: "host=db dbname=tb user=tb password=tb"
+services:
+  db:
+    image: timescale/timescaledb:2.17.2-pg16
+    environment: { POSTGRES_USER: tb, POSTGRES_PASSWORD: tb, POSTGRES_DB: tb }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "tb"], interval: 2s, retries: 30 }
+  core-broker:
+    image: eclipse-mosquitto:2.0.18
+    networks: { default: { ipv4_address: 172.28.0.10 } }   # fixed address: the edge bridge must not depend on name resolution
+    volumes: ["./core-mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+  edge-broker:
+    image: eclipse-mosquitto:2.0.18
+    volumes: ["./edge-mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+    depends_on: [core-broker]
+    ports: ["1884:1883"]
+  edge-supervisor:
+    <<: *agent
+    command: >
+      sh -c 'echo "[{\"agent\":\"reactive\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"reactive\",\"--host\",\"edge-broker\",\"--port\",\"1883\"]}]" > /tmp/spec.json &&
+             python -m tb.supervisor --spec /tmp/spec.json --host edge-broker --port 1883 --policy rules --log /tmp/sup.csv --pids /tmp/pids.json'
+    depends_on: [edge-broker]
+  core-supervisor:
+    <<: *agent
+    command: >
+      sh -c 'echo "[{\"agent\":\"ingest\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"ingest\",\"--host\",\"core-broker\",\"--port\",\"1883\"]},{\"agent\":\"deliberative\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"deliberative\",\"--host\",\"core-broker\",\"--port\",\"1883\"]},{\"agent\":\"interface\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"interface\",\"--host\",\"core-broker\",\"--port\",\"1883\"]}]" > /tmp/spec.json &&
+             python -m tb.supervisor --spec /tmp/spec.json --host core-broker --port 1883 --policy rules --log /tmp/sup.csv --pids /tmp/pids.json'
+    depends_on:
+      core-broker: { condition: service_started }
+      db: { condition: service_healthy }
+  loadgen:
+    <<: *agent
+    restart: "no"
+    profiles: ["p1"]
+    command: python -m tb.p1 --host edge-broker --port 1883 --reps 10
+    volumes: ["../results:/app/results"]
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

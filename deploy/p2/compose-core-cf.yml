@@ -1,0 +1,23 @@
+# Solo en el SERVIDOR (fase B). Se suma a compose-core.yml:
+#   podman-compose -f deploy/p2/compose-core.yml -f deploy/p2/compose-core-cf.yml up -d
+# Une la base de datos y el broker del núcleo también a la red del contenedor del túnel
+# (isolated_cf_net), para que el túnel llegue a ellos por nombre, sin depender de la IP del servidor:
+#   mqtt-tesis.TUDOMINIO -> tcp://p2-mqtt:1883
+#   db-tesis.TUDOMINIO   -> tcp://p2-db:5432
+# Los agentes de P2 siguen solo en la red propia de P2. Otra red: CF_NET=nombre antes del comando.
+services:
+  db:
+    networks:
+      default: {}
+      cf:
+        aliases: [p2-db]
+  core-broker:
+    networks:
+      default: {}
+      cf:
+        aliases: [p2-mqtt]
+networks:
+  default: {}          # podman-compose 1.0.6 exige declararla si un servicio la nombra
+  cf:
+    external: true
+    name: ${CF_NET:-isolated_cf_net}

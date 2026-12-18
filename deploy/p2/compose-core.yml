@@ -1,0 +1,37 @@
+# P2 - Machine 1 (master / CORE). Run on the core machine:
+#   docker compose -f deploy/p2/compose-core.yml up -d --build
+# Opens ports 1883 (core broker), 1885 (emulated WAN entry for the cloud baseline) and 5432 (database).
+x-agent: &agent
+  build: { context: ../.., dockerfile: deploy/Dockerfile }
+  restart: unless-stopped
+  environment:
+    TB_PG_DSN: "host=db dbname=tb user=tb password=tb"
+services:
+  db:
+    image: docker.io/timescale/timescaledb:2.17.2-pg16
+    environment: { POSTGRES_USER: tb, POSTGRES_PASSWORD: tb, POSTGRES_DB: tb }
+    ports: ["5432:5432"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "tb"], interval: 2s, retries: 30 }
+  core-broker:
+    image: docker.io/library/eclipse-mosquitto:2.0.18
+    volumes: ["../core-mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+    ports: ["1883:1883"]
+  core-supervisor:              # storage, deliberative and interface agents (both deployments)
+    <<: *agent
+    command: >
+      sh -c 'echo "[{\"agent\":\"ingest\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"ingest\",\"--host\",\"core-broker\",\"--port\",\"1883\"]},{\"agent\":\"deliberative\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"deliberative\",\"--host\",\"core-broker\",\"--port\",\"1883\"]},{\"agent\":\"interface\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"interface\",\"--host\",\"core-broker\",\"--port\",\"1883\"]}]" > /tmp/spec.json &&
+             python -m tb.supervisor --spec /tmp/spec.json --host core-broker --port 1883 --policy rules --log /tmp/sup.csv --pids /tmp/pids.json'
+    depends_on:
+      core-broker: { condition: service_started }
+      db: { condition: service_healthy }
+  cloud-supervisor:             # reactive agent placed in the "cloud" (cloud-centric baseline)
+    <<: *agent
+    command: >
+      sh -c 'echo "[{\"agent\":\"reactive\",\"cmd\":[\"python\",\"-m\",\"tb.agents\",\"reactive\",\"--host\",\"core-broker\",\"--port\",\"1883\"]}]" > /tmp/spec.json &&
+             python -m tb.supervisor --spec /tmp/spec.json --host core-broker --port 1883 --policy rules --log /tmp/sup.csv --pids /tmp/pids.json'
+    depends_on: [core-broker]
+  wan-link:                     # emulated WAN (20 ms +/- 5 ms per direction) in front of the core broker
+    <<: *agent
+    command: python -m tb.netlink --bind 0.0.0.0 --listen 1885 --target-host core-broker --target 1883 --delay-ms 20 --jitter-ms 5
+    ports: ["1885:1885"]
+    depends_on: [core-broker]
